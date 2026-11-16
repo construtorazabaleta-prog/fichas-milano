@@ -782,7 +782,7 @@
       </form>
       <form id="form-renomear" class="cartao novo-usuario" novalidate autocomplete="off">
         <div class="campo"><label class="rot" for="ren-lista">Renomear opção de</label><select id="ren-lista">
-          <option value="GERENTES">Gerente ou sócio</option><option value="TAMANHO APTO">Tamanho do apto</option><option value="GARAGEM">Garagem</option></select></div>
+          <option value="GERENTES">Gerente ou sócio</option><option value="TAMANHO APTO">Tamanho do apto</option><option value="GARAGEM">Garagem</option><option value="CONDIÇÕES DE PAGAMENTO">Condição de pagamento</option></select></div>
         <div class="campo"><label class="rot" for="ren-de">Opção atual</label><select id="ren-de"></select></div>
         <div class="campo"><label class="rot" for="ren-para">Novo nome</label><input type="text" id="ren-para" maxlength="80"></div>
         <button type="submit" class="bt" id="bt-renomear">Renomear em todos os registros</button>
@@ -3519,7 +3519,7 @@
   }
 
   /* Listas que o administrador pode renomear e o campo das fichas que usa cada uma. */
-  var REN_CAMPO = { 'GERENTES': 'gerente', 'TAMANHO APTO': 'tamanho', 'GARAGEM': 'garagem' };
+  var REN_CAMPO = { 'GERENTES': 'gerente', 'TAMANHO APTO': 'tamanho', 'GARAGEM': 'garagem', 'CONDIÇÕES DE PAGAMENTO': 'pagamento' };
   function opcoesRenomear() {
     $('#ren-de').innerHTML = (S.listas[$('#ren-lista').value] || []).map(function (g) { return '<option value="' + esc(g) + '">' + esc(g) + '</option>'; }).join('');
   }
