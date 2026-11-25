@@ -191,6 +191,8 @@
   .bloco.faltas.incompleta h3 { color: var(--dev-t); }
   .bloco.faltas.completa { box-shadow: inset 4px 0 0 var(--apr-t); background: var(--apr-f); }
   .bloco.faltas.completa h3 { color: var(--apr-t); }
+  .bloco.faltas.dados { box-shadow: inset 4px 0 0 #1F5E8E; background: #E6F0FA; }
+  .bloco.faltas.dados h3 { color: #1F5E8E; }
   .lista-faltas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
   .lista-faltas li { font-size: 14px; min-width: 0; padding-left: 14px; position: relative; }
   .lista-faltas li::before { content: ""; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--dev-t); }
@@ -201,6 +203,10 @@
   #linhas tr.completa td { background: var(--apr-f); }
   #linhas tr.incompleta td { background: var(--dev-f); }
   #linhas tr.completa:hover td { background: #D6EFDD; }
+  #linhas tr.dados td:first-child { box-shadow: inset 4px 0 0 #1F5E8E; }
+  #linhas tr.dados td { background: #E6F0FA; }
+  #linhas tr.dados:hover td { background: #D5E6F6; }
+  tr.dados .marca-comp { color: #1F5E8E; }
   #linhas tr.incompleta:hover td { background: #FADCD8; }
   .marca-comp { display: block; font-size: 11.5px; font-weight: 600; margin-top: 2px; }
   tr.completa .marca-comp { color: var(--apr-t); }
@@ -1665,18 +1671,20 @@
     desenharFiltros();
     var lista = fichasFiltradas();
     var total = fichasReais().length;
-    var nComp = lista.filter(function (f) { return !faltasFicha(f).length; }).length;
+    var nSit = { incompleta: 0, dados: 0, completa: 0 };
+    lista.forEach(function (f) { nSit[situacaoFicha(f)]++; });
     $('#sub-fichas').textContent = total
-      ? lista.length + ' de ' + total + ' fichas: ' + nComp + (nComp === 1 ? ' completa' : ' completas') + ' (verde) e ' + (lista.length - nComp) + ' com itens faltando (vermelho). Clique em uma linha para ver, retificar' + (S.usuario.aprovador ? ' ou validar.' : '.')
+      ? lista.length + ' de ' + total + ' fichas: ' + nSit.completa + (nSit.completa === 1 ? ' confirmada' : ' confirmadas') + ' pelo cliente (verde), ' + nSit.dados + ' com dados completos aguardando confirmação (azul) e ' +
+        nSit.incompleta + ' com itens faltando (vermelho). Clique em uma linha para ver, retificar' + (S.usuario.aprovador ? ' ou validar.' : '.')
       : 'Nenhuma ficha digitada ainda.';
     $('#linhas').innerHTML = lista.map(function (f) {
-      var nf = faltasFicha(f).length;
+      var nf = faltasFicha(f).length, sit = situacaoFicha(f);
       var interesse = [f.tamanho, f.andar, f.garagem].filter(Boolean).join(' · ');
       var corretor = f.corretor ? esc(f.corretor) + (f.corretor2 ? ' <span class="mais">+1</span>' : '') : '—';
       var pix = f.diaPix ? esc(f.diaPix) + '<span class="menor">' + esc(f.horaPix) + '</span>' : '<span class="menor">Sem PIX</span>';
-      return '<tr data-id="' + esc(f.id) + '" tabindex="0" class="' + (nf ? 'incompleta' : 'completa') + '">' +
+      return '<tr data-id="' + esc(f.id) + '" tabindex="0" class="' + sit + '">' +
         '<td class="id">' + esc(f.id) + (f.numFicha ? '<span class="menor">Ficha nº ' + esc(f.numFicha) + '</span>' : '') +
-          '<span class="marca-comp">' + (nf ? (nf === 1 ? 'Falta 1 item' : 'Faltam ' + nf + ' itens') : 'Completa') + '</span></td>' +
+          '<span class="marca-comp">' + (nf ? (nf === 1 ? 'Falta 1 item' : 'Faltam ' + nf + ' itens') : (sit === 'completa' ? 'Cliente confirmou' : 'Dados completos')) + '</span></td>' +
         '<td>' + esc(f.dia) + '<span class="menor">' + esc(f.hora) + '</span></td>' +
         '<td>' + esc(f.nome) + '<span class="menor">' + esc(f.cpf || f.cnpj) + '</span></td>' +
         '<td>' + corretor + '<span class="menor">' + esc(f.imobiliaria) + '</span></td>' +
@@ -1698,7 +1706,9 @@
 
   /* ---------------- Ficha completa ou com pendencias ---------------- */
   /* Itens que ainda faltam numa ficha (atendimentos nao entram). Fica de fora: ordem final (definida depois),
-     "Onde mora hoje" (perfil do cliente), dados do 2o corretor quando nao ha 2o corretor e endereco/contato do conjuge. */
+     "Onde mora hoje" (perfil do cliente), dados do 2o corretor quando nao ha 2o corretor, endereco/contato do conjuge,
+     dia e hora do PIX, chave PIX do corretor e a confirmacao do cliente (que muda a cor de azul para verde). */
+  var NAO_CONTA = { ordemFinal: 1, diaPix: 1, horaPix: 1, pixCorretor: 1, pixCorretor2: 1 };
   var CONJ_ESSENCIAL = ['nomeC', 'cpfC', 'rgC', 'nascC', 'profissaoC', 'estadoCivilC'];
   var SO_SIM = { assCliente: 'Assinatura do cliente na ficha', assCorretor: 'Assinatura do corretor na ficha' };
   function faltasFicha(f) {
@@ -1708,7 +1718,7 @@
     var pessoaC = f.vinculoC === 'SÓCIO' ? 'Sócio' : 'Cônjuge';
     var l = [];
     S.campos.forEach(function (c) {
-      if (c.oculto || c.id === 'ordemFinal' || c.grupo === 'Onde mora hoje') return;
+      if (c.oculto || NAO_CONTA[c.id] || c.grupo === 'Onde mora hoje') return;
       if ((c.so === 'PF' && pj) || (c.so === 'PJ' && !pj)) return;
       if (c.segundo && !f.corretor2) return;
       if (c.grupo === GRUPO_2) {
@@ -1719,8 +1729,12 @@
       if (SO_SIM[c.id]) { if (f[c.id] !== 'SIM') l.push({ grupo: c.grupo, rotulo: SO_SIM[c.id] }); return; }
       if (!f[c.id]) l.push({ grupo: c.grupo, rotulo: c.id === 'nome' && pj ? 'Razão social' : c.rotulo });
     });
-    if (f.clienteConfirmou !== 'SIM') l.push({ grupo: 'Confirmação com o cliente', rotulo: 'Cliente confirmar os dados pelo WhatsApp' });
     return l;
+  }
+  /* Situacao da ficha: 'incompleta' (vermelho), 'dados' (dados completos, falta o cliente confirmar: azul) ou 'completa' (confirmada: verde). */
+  function situacaoFicha(f) {
+    if (faltasFicha(f).length) return 'incompleta';
+    return f.clienteConfirmou === 'SIM' ? 'completa' : 'dados';
   }
 
   /* ---------------- Painel de detalhe ---------------- */
@@ -1805,7 +1819,9 @@
         ? '<div class="bloco faltas incompleta"><h3>Falta completar (' + faltas.length + ')</h3><ul class="lista-faltas">' + faltas.map(function (x) {
             return '<li><span class="menor">' + esc(x.grupo) + '</span>' + esc(x.rotulo) + '</li>'; }).join('') + '</ul>' +
           (podeRetificar ? '<div class="painel-acoes" style="margin-top:10px"><button class="bt" data-acao="retificar">Completar agora</button></div>' : '') + '</div>'
-        : '<div class="bloco faltas completa"><h3>Ficha completa</h3><p class="reu-info" style="margin:0">Todos os dados, assinaturas, PIX e a confirmação do cliente estão registrados.</p></div>';
+        : (confirmou
+          ? '<div class="bloco faltas completa"><h3>Ficha completa e confirmada</h3><p class="reu-info" style="margin:0">Todos os dados e assinaturas estão registrados e o cliente confirmou pelo WhatsApp.</p></div>'
+          : '<div class="bloco faltas dados"><h3>Dados completos</h3><p class="reu-info" style="margin:0">Todos os dados e assinaturas estão registrados. Falta só o cliente confirmar pelo WhatsApp para a ficha ficar verde.</p></div>');
     }
     corpo += blocoReunioes(f);
 
