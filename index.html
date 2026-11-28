@@ -2390,6 +2390,19 @@
 
   /* ---------------- Indicadores (com filtro cruzado) ---------------- */
   var SIMNAO = ['SIM', 'NÃO'];
+  function idadeAnos(nasc) {
+    var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(nasc || '').trim());
+    if (!m) return null;
+    var d = +m[1], me = +m[2], a = +m[3], h = new Date();
+    var dt = new Date(a, me - 1, d);
+    if (dt.getFullYear() !== a || dt.getMonth() !== me - 1 || dt.getDate() !== d) return null;
+    var i = h.getFullYear() - a - ((h.getMonth() + 1 < me || (h.getMonth() + 1 === me && h.getDate() < d)) ? 1 : 0);
+    return (i >= 16 && i <= 110) ? i : null;
+  }
+  function idadeFaixa(f) {
+    var i = idadeAnos(f.nasc);
+    return i === null ? '' : (i <= 30 ? 'ATÉ 30' : (i <= 40 ? '31 A 40' : (i <= 50 ? '41 A 50' : (i <= 60 ? '51 A 60' : (i <= 70 ? '61 A 70' : 'MAIS DE 70')))));
+  }
   var DIMS = [
     { id: 'tamanho', titulo: 'Tamanho do apto', graf: 'colunas', vazioCurto: 'N/I' },
     { id: 'andar', titulo: 'Andar' },
@@ -2408,6 +2421,12 @@
     { id: 'residTamanho', titulo: 'Tamanho de onde mora', ops: ['ATÉ 100', '101 A 200', '201 A 300', 'MAIS DE 300'],
       val: function (f) { var m = +f.residTamanho; return !m ? '' : (m <= 100 ? 'ATÉ 100' : (m <= 200 ? '101 A 200' : (m <= 300 ? '201 A 300' : 'MAIS DE 300'))); },
       rot: function (v) { return v ? (v === 'ATÉ 100' ? 'Até 100 m²' : (v === 'MAIS DE 300' ? 'Mais de 300 m²' : v.replace(' A ', ' a ') + ' m²')) : 'Não informado'; } },
+    { id: 'profissao', titulo: 'Profissão', top: 10, porContagem: true,
+      val: function (f) { return String(f.profissao || '').trim().replace(/\s+/g, ' ').toUpperCase(); } },
+    { id: 'idade', titulo: 'Idade do cliente', graf: 'colunas', ops: ['ATÉ 30', '31 A 40', '41 A 50', '51 A 60', '61 A 70', 'MAIS DE 70'],
+      val: idadeFaixa,
+      rot: function (v) { return v ? (v === 'ATÉ 30' ? 'Até 30 anos' : (v === 'MAIS DE 70' ? 'Mais de 70 anos' : v.replace(' A ', ' a ') + ' anos')) : 'Não informado'; },
+      curto: function (v) { return v === 'ATÉ 30' ? 'até 30' : (v === 'MAIS DE 70' ? '70+' : v.replace(' A ', '–')); } },
     { id: 'pix', titulo: 'PIX registrado', ops: SIMNAO, val: function (f) { return f.diaPix ? 'SIM' : 'NÃO'; } },
     { id: 'confirmou', titulo: 'Cliente confirmou os dados', ops: SIMNAO, val: function (f) { return f.clienteConfirmou === 'SIM' ? 'SIM' : 'NÃO'; } },
     { id: 'atendimento', titulo: 'Atendimento marcado', ops: SIMNAO, val: function (f) { return f.diaAtend ? 'SIM' : 'NÃO'; } },
@@ -2436,7 +2455,7 @@
       val: function (f) { var r = ultimoContato(f); return r ? r.corretor : ''; } },
     dim0('tamanho'), dim0('pagamento'), dim0('gerente'), dim0('corretor'), dim0('imobiliaria'),
     dim0('desejo'), dim0('clienteZabaleta'), dim0('primeiraCompra'), dim0('andar'), dim0('garagem'),
-    dim0('residTipo'), dim0('residLocal'), dim0('residTamanho'),
+    dim0('residTipo'), dim0('residLocal'), dim0('residTamanho'), dim0('profissao'), dim0('idade'),
     { id: 'dia', titulo: 'Dia do primeiro contato', semCartao: true, val: diaPrimeiroContato, rot: function (v) { return v; } }
   ];
   function dim0(id) { return DIMS.filter(function (d) { return d.id === id; })[0]; }
@@ -2449,7 +2468,7 @@
     copiaDim(dim0('gerente'), { semCartao: true }),
     copiaDim(dim0('corretor'), { semCartao: true }),
     copiaDim(dim0('imobiliaria'), { semCartao: true }),
-    dim0('temperatura'), dim0('tamanho'), dim0('pagamento'),
+    dim0('temperatura'), dim0('tamanho'), dim0('pagamento'), dim0('profissao'), dim0('idade'),
     { id: 'dia', titulo: 'Dia de entrada', semCartao: true, val: function (f) { return dataEntrada(f); }, rot: function (v) { return v; } }
   ];
   function ctxInd() {
@@ -2850,7 +2869,7 @@
     var cont = {};
     doCartao.forEach(function (f) { valoresDim(d, f).forEach(function (v) { cont[v] = (cont[v] || 0) + 1; }); });
     var c = campo(d.id);
-    var ordem = d.ops ? d.ops.slice() : (c && !d.multi ? opcoesDe(c).slice() : []);
+    var ordem = d.ops ? d.ops.slice() : (c && !d.multi && !d.porContagem ? opcoesDe(c).slice() : []);
     var extras = Object.keys(cont).filter(function (v) { return v !== '' && ordem.indexOf(v) < 0; })
       .sort(function (a, b) { return cont[b] - cont[a] || (a < b ? -1 : 1); });
     ordem = ordem.concat(extras);
