@@ -422,6 +422,7 @@
   .t-atend tbody tr { cursor: default; }
   .t-atend tbody tr:hover { background: transparent; }
   .t-atend thead th { text-align: center; }
+  .t-atend tr.intervalo th, .t-atend tr.intervalo td { background: #F2F2F4; color: var(--suave); font-size: 13px; text-align: center; padding: 8px 6px; }
   .marcado { background: #F5F5F7; border-radius: 10px; padding: 9px 10px; }
   .nome-m { display: flex; gap: 7px; align-items: baseline; background: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; font-size: 13.5px; }
   .nome-m b { font-weight: 600; overflow-wrap: anywhere; }
@@ -649,6 +650,8 @@
             <div class="campo"><label class="rot" for="ca-inicio">Primeiro horário</label><input type="time" id="ca-inicio"></div>
             <div class="campo"><label class="rot" for="ca-duracao">Minutos por horário</label><input type="text" inputmode="numeric" id="ca-duracao" maxlength="3"></div>
             <div class="campo"><label class="rot" for="ca-qtd">Horários por dia</label><input type="text" inputmode="numeric" id="ca-qtd" maxlength="2"></div>
+            <div class="campo"><label class="rot" for="ca-int-ini">Intervalo: começa às</label><input type="time" id="ca-int-ini"></div>
+            <div class="campo"><label class="rot" for="ca-int-fim">Intervalo: termina às</label><input type="time" id="ca-int-fim"></div>
             <div class="campo"><label class="rot" for="ca-dia">Dia de atendimento</label><input type="date" id="ca-dia"></div>
             <div class="campo"><span class="rot">&nbsp;</span><button type="button" class="bt" id="ca-add-dia">Adicionar dia</button></div>
             <div class="campo largo"><span class="rot">Dias de atendimento</span><div class="filtros" id="ca-dias"></div></div>
@@ -3325,17 +3328,21 @@
     return fichasReais().filter(function (f) { return f.ordemFinal && !f.diaAtend; })
       .sort(function (a, b) { return (+a.ordemFinal - +b.ordemFinal) || (a.id < b.id ? -1 : 1); });
   }
-  function horariosDe(inicio, duracao, quantidade) {
-    var m = /^(\d{2}):(\d{2})$/.exec(inicio || '');
+  function minDe(h) { var m = /^(\d{2}):(\d{2})$/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  /* Horarios do dia; os que cairiam dentro do intervalo (pausa) ficam de fora. */
+  function horariosDe(inicio, duracao, quantidade, intIni, intFim) {
+    var ini = minDe(inicio), a = minDe(intIni), b = minDe(intFim);
     var lista = [];
-    if (!m || !(duracao > 0)) return lista;
+    if (ini === null || !(duracao > 0)) return lista;
     for (var i = 0; i < quantidade; i++) {
-      var min = (+m[1]) * 60 + (+m[2]) + i * duracao;
+      var min = ini + i * duracao;
       if (min >= 1440) break;
+      if (a !== null && b !== null && b > a && min < b && min + duracao > a) continue;
       lista.push(dois(Math.floor(min / 60)) + ':' + dois(min % 60));
     }
     return lista;
   }
+  function intervaloAtend(cfg) { return cfg && cfg.intervaloIni && cfg.intervaloFim ? { ini: cfg.intervaloIni, fim: cfg.intervaloFim } : null; }
   function naGrade(cfg, f) {
     return cfg.dias.indexOf(f.diaAtend) >= 0 && cfg.horarios.indexOf(f.horaAtend) >= 0 && +f.mesaAtend >= 1 && +f.mesaAtend <= cfg.mesas;
   }
@@ -3381,7 +3388,13 @@
     var mesas = [];
     for (var m = 1; m <= cfg.mesas; m++) mesas.push(m);
     var html = '<table class="t-atend"><thead><tr><th>Horário</th>' + mesas.map(function (n) { return '<th>Mesa ' + n + '</th>'; }).join('') + '</tr></thead><tbody>';
+    var pausa = intervaloAtend(cfg), pausaPosta = false;
+    var linhaPausa = function () {
+      pausaPosta = true;
+      return '<tr class="intervalo"><th scope="row">' + esc(pausa.ini) + '</th><td colspan="' + mesas.length + '">Intervalo das ' + esc(pausa.ini) + ' às ' + esc(pausa.fim) + '</td></tr>';
+    };
     cfg.horarios.forEach(function (hora) {
+      if (pausa && !pausaPosta && minDe(hora) >= minDe(pausa.ini)) html += linhaPausa();
       html += '<tr><th scope="row">' + esc(hora) + '</th>' + mesas.map(function (n) {
         var o = S.fichas.filter(function (f) { return f.diaAtend === dia && f.horaAtend === hora && f.mesaAtend === String(n); })[0];
         if (o) {
@@ -3398,6 +3411,7 @@
         return '<td><span class="livre">Livre</span></td>';
       }).join('') + '</tr>';
     });
+    if (pausa && !pausaPosta) html += linhaPausa();
     $('#quadro').innerHTML = '<div class="tabela-rolo">' + html + '</tbody></table></div>';
 
     var fora = S.fichas.filter(function (f) { return f.diaAtend && !naGrade(cfg, f); });
@@ -3431,6 +3445,8 @@
     $('#ca-inicio').value = cfg.inicio || '';
     $('#ca-duracao').value = cfg.duracao || '';
     $('#ca-qtd').value = cfg.quantidade || '';
+    $('#ca-int-ini').value = cfg.intervaloIni || '';
+    $('#ca-int-fim').value = cfg.intervaloFim || '';
     S.cfgDias = (cfg.dias || []).slice();
     desenharCfgAtend();
   }
@@ -3438,8 +3454,10 @@
     $('#ca-dias').innerHTML = S.cfgDias.length ? S.cfgDias.map(function (d) {
       return '<button type="button" data-tirar-dia="' + esc(d) + '" aria-label="Tirar o dia ' + esc(d) + '">' + esc(d) + ' ✕</button>';
     }).join('') : '<span class="menor" style="display:inline">Nenhum dia adicionado.</span>';
-    var hs = horariosDe($('#ca-inicio').value, +$('#ca-duracao').value, +$('#ca-qtd').value);
-    $('#ca-previa').textContent = hs.length ? 'Horários de cada dia: ' + hs.join(', ') + '.' : '';
+    var ii = $('#ca-int-ini').value, fi = $('#ca-int-fim').value;
+    var hs = horariosDe($('#ca-inicio').value, +$('#ca-duracao').value, +$('#ca-qtd').value, ii, fi);
+    var txtInt = ii && fi ? (minDe(fi) > minDe(ii) ? ' Intervalo das ' + ii + ' às ' + fi + ' (sem atendimento).' : ' O fim do intervalo precisa ser depois do começo.') : '';
+    $('#ca-previa').textContent = (hs.length ? 'Horários de cada dia: ' + hs.join(', ') + '.' : '') + txtInt;
   }
   function ligarAtendimentos() {
     $('#v-atend').addEventListener('click', acaoAtendimento);
@@ -3470,7 +3488,7 @@
       var bt = $('#ca-salvar');
       bt.disabled = true;
       srv('salvarConfigAtendimento', { mesas: $('#ca-mesas').value, inicio: $('#ca-inicio').value, duracao: $('#ca-duracao').value,
-        quantidade: $('#ca-qtd').value, dias: S.cfgDias }).then(function (r) {
+        quantidade: $('#ca-qtd').value, intervaloIni: $('#ca-int-ini').value, intervaloFim: $('#ca-int-fim').value, dias: S.cfgDias }).then(function (r) {
         S.atendimento = r.atendimento; toast(r.mensagem); $('#cfg-atend').open = false; preencherCfgAtend(); desenharAtendimentos();
       }).catch(function (e) { toast(e.message, true); }).then(function () { bt.disabled = false; });
     });
