@@ -1690,7 +1690,8 @@
         '<td>' + corretor + '<span class="menor">' + esc(f.imobiliaria) + '</span></td>' +
         '<td>' + esc(interesse || '—') + '<span class="menor">' + esc(f.pagamento) + '</span></td>' +
         '<td>' + pix + '</td>' +
-        '<td>' + (f.ordemFinal ? '<span class="ordem">' + esc(f.ordemFinal) + 'º</span>' : '—') +
+        '<td>' + (f.ordemFinal ? '<span class="ordem">' + esc(f.ordemFinal) + 'º</span>' : (f.codigoOrdem ? '' : '—')) +
+          (f.codigoOrdem ? '<span class="menor">' + esc(f.codigoOrdem) + '</span>' : '') +
           (f.diaAtend ? '<span class="menor">' + esc(f.diaAtend.slice(0, 5)) + ' ' + esc(f.horaAtend) + ' · mesa ' + esc(f.mesaAtend) + '</span>' : '') + '</td>' +
         '<td><span class="selo ' + esc(f.status) + '">' + esc(NOME_STATUS[f.status] || f.status) + '</span>' +
           (f.clienteConfirmou === 'SIM' ? '<span class="menor">Cliente confirmou</span>' : '') +
@@ -1708,7 +1709,7 @@
   /* Itens que ainda faltam numa ficha (atendimentos nao entram). Fica de fora: ordem final (definida depois),
      "Onde mora hoje" (perfil do cliente), dados do 2o corretor quando nao ha 2o corretor, endereco/contato do conjuge,
      dia e hora do PIX, chave PIX do corretor e a confirmacao do cliente (que muda a cor de azul para verde). */
-  var NAO_CONTA = { ordemFinal: 1, diaPix: 1, horaPix: 1, pixCorretor: 1, pixCorretor2: 1 };
+  var NAO_CONTA = { ordemFinal: 1, codigoOrdem: 1, diaPix: 1, horaPix: 1, pixCorretor: 1, pixCorretor2: 1 };
   var CONJ_ESSENCIAL = ['nomeC', 'cpfC', 'rgC', 'nascC', 'profissaoC', 'estadoCivilC'];
   var SO_SIM = { assCliente: 'Assinatura do cliente na ficha', assCorretor: 'Assinatura do corretor na ficha' };
   function faltasFicha(f) {
@@ -3355,7 +3356,7 @@
     $('#fila').innerHTML = fila.length ? fila.map(function (f) {
       return '<button type="button" class="pessoa" data-id="' + esc(f.id) + '" aria-pressed="' + (f.id === S.filaSel) + '">' +
         '<span class="ordem">' + esc(f.ordemFinal) + 'º</span><span class="quem-f"><b>' + esc(f.nome) + '</b>' +
-        '<small>' + esc([f.corretor, f.diaPix ? 'PIX ' + f.diaPix.slice(0, 5) + ' ' + f.horaPix : ''].filter(Boolean).join(' · ')) + '</small></span></button>';
+        '<small>' + esc([f.codigoOrdem, f.corretor, f.diaPix ? 'PIX ' + f.diaPix.slice(0, 5) + ' ' + f.horaPix : ''].filter(Boolean).join(' · ')) + '</small></span></button>';
     }).join('') : '<p class="vazio-fila">Ninguém na fila. Entra na fila toda ficha que tem ordem final e ainda não tem mesa.</p>';
     $('#fila-nota').textContent = semOrdem ? semOrdem + (semOrdem === 1 ? ' ficha ainda sem ordem final (fica fora da fila).' : ' fichas ainda sem ordem final (ficam fora da fila).') : '';
 
@@ -3503,7 +3504,7 @@
       corretores = corretores.concat([['2º corretor', f.corretor2, 2], ['Imobiliária', f.imobiliaria2, 2], ['CRECI', f.creci2], ['Telefone', f.celularCorretor2], ['Chave PIX', f.pixCorretor2, 2]]);
     }
     html += sec(f.corretor2 ? 'Corretores' : 'Corretor', corretores);
-    html += sec('PIX e atendimento', [['Dia do PIX', f.diaPix], ['Hora do PIX', f.horaPix], ['Ordem final', f.ordemFinal ? f.ordemFinal + 'º' : ''],
+    html += sec('PIX e atendimento', [['Dia do PIX', f.diaPix], ['Hora do PIX', f.horaPix], ['Ordem final', f.ordemFinal ? f.ordemFinal + 'º' : ''], ['Código da ordem', f.codigoOrdem],
       ['Atendimento', f.diaAtend ? f.diaAtend + ' ' + f.horaAtend + ' · mesa ' + f.mesaAtend : '']]);
 
     var agora = new Date();
