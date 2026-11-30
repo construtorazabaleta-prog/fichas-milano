@@ -2262,14 +2262,15 @@
       if (!f.pagamento) semCond++;
       var fl = fluxoCliente(preco, c);
       tabela += preco; vgv += fl.valor; descontos += fl.desconto; comissao += fl.comissao;
-      var liq = 0;
+      var liq = 0, obra = 0, chaves = 0;
       fl.itens.forEach(function (it) {
         while (meses.length <= it.mes) meses.push({ e: 0, p: 0, s: 0 });
         meses[it.mes][it.tipo] += it.v; liq += it.v;
+        if (it.tipo === 's') chaves += it.v; else obra += it.v;
       });
       [[porCond, cond], [porTip, tam]].forEach(function (x) {
-        var g = x[0][x[1]] = x[0][x[1]] || { n: 0, vgv: 0, liq: 0 };
-        g.n++; g.vgv += fl.valor; g.liq += liq;
+        var g = x[0][x[1]] = x[0][x[1]] || { n: 0, vgv: 0, liq: 0, obra: 0, chaves: 0, com: 0 };
+        g.n++; g.vgv += fl.valor; g.liq += liq; g.obra += obra + fl.comissao; g.chaves += chaves; g.com += fl.comissao;
       });
     });
     /* Projecao do VGV total: o fluxo dos clientes, na proporcao de cada condicao, levado ao VGV de tabela do empreendimento. */
@@ -2277,12 +2278,12 @@
     if (S.finVisao === 'vgv') {
       k = tabela > 0 && vgvTotal > 0 ? vgvTotal / tabela : 0;
       meses.forEach(function (m) { m.e *= k; m.p *= k; m.s *= k; });
-      [porCond, porTip].forEach(function (g) { Object.keys(g).forEach(function (x) { g[x].vgv *= k; g[x].liq *= k; }); });
+      [porCond, porTip].forEach(function (g) { Object.keys(g).forEach(function (x) { g[x].vgv *= k; g[x].liq *= k; g[x].obra *= k; g[x].chaves *= k; g[x].com *= k; }); });
     }
-    var acum = 0;
-    meses.forEach(function (m) { m.t = m.e + m.p + m.s; acum += m.t; m.a = acum; });
+    var acum = 0, chavesTot = 0;
+    meses.forEach(function (m) { m.t = m.e + m.p + m.s; acum += m.t; m.a = acum; chavesTot += m.s; });
     return { base: base, meses: meses, fora: fora, porCond: porCond, porTip: porTip, vgv: vgv * k, tabela: tabela * k, descontos: descontos * k,
-      comissao: comissao * k, liq: acum, dentro: dentro, semCond: semCond, k: k, vgvTotal: vgvTotal, tabelaClientes: tabela };
+      comissao: comissao * k, liq: acum, chaves: chavesTot, dentro: dentro, semCond: semCond, k: k, vgvTotal: vgvTotal, tabelaClientes: tabela };
   }
 
   function desenharFinanceiro(primeira) {
@@ -2310,7 +2311,8 @@
       ['Valor de vendas, com descontos', dinheiro(r.vgv), true, reais(r.vgv)],
       ['Descontos', dinheiro(r.descontos), false, reais(r.descontos)],
       ['Comissão de corretores', dinheiro(r.comissao), false, reais(r.comissao)],
-      ['Entra na obra', dinheiro(r.liq), false, reais(r.liq)],
+      ['Recebido durante a obra (líquido)', dinheiro(r.liq - r.chaves), false, reais(r.liq - r.chaves)],
+      ['Recebido nas chaves', dinheiro(r.chaves), false, reais(r.chaves)],
       [vgvMode ? 'Clientes na média' : 'Clientes no cálculo', r.dentro + (r.fora.length ? ' de ' + (r.dentro + r.fora.length) : '')]
     ]);
     var comParcela = r.meses.filter(function (m, i) { return i > 0 && m.p > 0; });
@@ -2328,12 +2330,14 @@
     var tabGrupo = function (g, ordem, rot) {
       var ks = ordem.filter(function (k) { return g[k]; }).concat(Object.keys(g).filter(function (k) { return ordem.indexOf(k) < 0; }));
       if (!ks.length) return '<p style="padding:0 20px 16px">Sem clientes no cálculo.</p>';
-      var tot = { n: 0, vgv: 0, liq: 0 };
-      ks.forEach(function (k) { tot.n += g[k].n; tot.vgv += g[k].vgv; tot.liq += g[k].liq; });
-      return '<table><thead><tr><th>' + rot + '</th><th class="fin-num">Clientes</th><th class="fin-num">Participação</th><th class="fin-num">Valor de vendas</th><th class="fin-num">Entra na obra</th></tr></thead><tbody>' +
+      var tot = { n: 0, vgv: 0, liq: 0, obra: 0, chaves: 0, com: 0 };
+      ks.forEach(function (k) { ['n', 'vgv', 'liq', 'obra', 'chaves', 'com'].forEach(function (c) { tot[c] += g[k][c]; }); });
+      var pc = function (v, de) { return de ? ' <span style="color:var(--suave);font-size:12px;white-space:nowrap">(' + Math.round(v / de * 100) + '%)</span>' : ''; };
+      return '<table><thead><tr><th>' + rot + '</th><th class="fin-num">Clientes</th><th class="fin-num">Participação</th><th class="fin-num">Valor de vendas</th>' +
+        '<th class="fin-num" title="Entrada + parcelas, como o cliente paga (inclui a comissão)">Durante a obra</th><th class="fin-num">Nas chaves</th><th class="fin-num" title="Sai da entrada">Comissão (da entrada)</th></tr></thead><tbody>' +
         ks.map(function (k) {
-          return '<tr><td>' + esc(rotuloOpcao(k)) + '</td><td class="fin-num">' + g[k].n + '</td><td class="fin-num">' + (tot.vgv ? Math.round(g[k].vgv / tot.vgv * 100) : 0) + '%</td><td class="fin-num">' + reais(g[k].vgv) + '</td><td class="fin-num">' + reais(g[k].liq) + '</td></tr>'; }).join('') +
-        '</tbody><tfoot><tr><td>Total</td><td class="fin-num">' + tot.n + '</td><td class="fin-num">100%</td><td class="fin-num">' + reais(tot.vgv) + '</td><td class="fin-num">' + reais(tot.liq) + '</td></tr></tfoot></table>';
+          return '<tr><td>' + esc(rotuloOpcao(k)) + '</td><td class="fin-num">' + g[k].n + '</td><td class="fin-num">' + (tot.vgv ? Math.round(g[k].vgv / tot.vgv * 100) : 0) + '%</td><td class="fin-num">' + reais(g[k].vgv) + '</td><td class="fin-num">' + reais(g[k].obra) + pc(g[k].obra, g[k].vgv) + '</td><td class="fin-num">' + reais(g[k].chaves) + pc(g[k].chaves, g[k].vgv) + '</td><td class="fin-num">' + reais(g[k].com) + '</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td>Total</td><td class="fin-num">' + tot.n + '</td><td class="fin-num">100%</td><td class="fin-num">' + reais(tot.vgv) + '</td><td class="fin-num">' + reais(tot.obra) + pc(tot.obra, tot.vgv) + '</td><td class="fin-num">' + reais(tot.chaves) + pc(tot.chaves, tot.vgv) + '</td><td class="fin-num">' + reais(tot.com) + '</td></tr></tfoot></table>';
     };
     $('#fin-por-cond').innerHTML = tabGrupo(r.porCond, (S.listas['CONDIÇÕES DE PAGAMENTO'] || []).slice(), 'Condição');
     $('#fin-por-tip').innerHTML = tabGrupo(r.porTip, (S.listas['TAMANHO APTO'] || []).slice(), 'Tipologia');
