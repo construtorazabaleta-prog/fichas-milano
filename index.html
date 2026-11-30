@@ -3325,7 +3325,8 @@
 
   /* ---------------- Mesas: fila pela ordem final, mesas e horarios ---------------- */
   function filaAtend() {
-    return fichasReais().filter(function (f) { return f.ordemFinal && !f.diaAtend; })
+    /* Fichas e atendimentos com ordem final e ainda sem mesa. */
+    return S.fichas.filter(function (f) { return f.ordemFinal && !f.diaAtend; })
       .sort(function (a, b) { return (+a.ordemFinal - +b.ordemFinal) || (a.id < b.id ? -1 : 1); });
   }
   function minDe(h) { var m = /^(\d{2}):(\d{2})$/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
@@ -3354,17 +3355,18 @@
     var fila = filaAtend();
     if (!fila.some(function (f) { return f.id === S.filaSel; })) S.filaSel = fila.length ? fila[0].id : null;
     var sel = fila.filter(function (f) { return f.id === S.filaSel; })[0];
-    var semOrdem = fichasReais().filter(function (f) { return !f.ordemFinal; }).length;
+    var semOrdem = fichasReais().filter(function (f) { return !f.ordemFinal && !f.diaAtend; }).length;
+    var atdFila = fila.filter(ehAtend).length;
     var marcados = S.fichas.filter(function (f) { return f.diaAtend; }).length;
 
     $('#cfg-atend').hidden = !S.usuario.admin;
-    $('#sub-atend').textContent = marcados + (marcados === 1 ? ' atendimento marcado, ' : ' atendimentos marcados, ') + fila.length + ' na fila.' +
+    $('#sub-atend').textContent = marcados + (marcados === 1 ? ' atendimento marcado, ' : ' atendimentos marcados, ') + fila.length + ' na fila' + (atdFila ? ' (' + (fila.length - atdFila) + ' com ficha e ' + atdFila + ' em atendimento)' : '') + '.' +
       (pode ? ' Escolha alguém na fila (o primeiro já vem marcado) e clique em uma mesa livre.' : '');
     $('#fila').innerHTML = fila.length ? fila.map(function (f) {
       return '<button type="button" class="pessoa" data-id="' + esc(f.id) + '" aria-pressed="' + (f.id === S.filaSel) + '">' +
         '<span class="ordem">' + esc(f.ordemFinal) + 'º</span><span class="quem-f"><b>' + esc(f.nome) + '</b>' +
-        '<small>' + esc([f.codigoOrdem, f.corretor, f.diaPix ? 'PIX ' + f.diaPix.slice(0, 5) + ' ' + f.horaPix : ''].filter(Boolean).join(' · ')) + '</small></span></button>';
-    }).join('') : '<p class="vazio-fila">Ninguém na fila. Entra na fila toda ficha que tem ordem final e ainda não tem mesa.</p>';
+        '<small>' + esc([ehAtend(f) ? 'ATENDIMENTO' : '', f.codigoOrdem, f.corretor, f.diaPix ? 'PIX ' + f.diaPix.slice(0, 5) + ' ' + f.horaPix : ''].filter(Boolean).join(' · ')) + '</small></span></button>';
+    }).join('') : '<p class="vazio-fila">Ninguém na fila. Entra na fila toda ficha ou atendimento que tem ordem final e ainda não tem mesa.</p>';
     $('#fila-nota').textContent = semOrdem ? semOrdem + (semOrdem === 1 ? ' ficha ainda sem ordem final (fica fora da fila).' : ' fichas ainda sem ordem final (ficam fora da fila).') : '';
 
     if (!pronto) {
