@@ -406,6 +406,18 @@
   .cfg-atend .menor { display: block; color: var(--suave); font-size: 12.5px; margin: 12px 0; min-height: 1em; }
   .atend { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 14px; align-items: start; }
   .fila-cx { padding: 16px; }
+  .col-esq { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .t-est { width: 100%; min-width: 0; border-collapse: collapse; font-size: 12.5px; }
+  .t-est th { font-size: 10.5px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; text-align: left; padding: 4px 4px 6px; font-weight: 600; }
+  .t-est td { padding: 7px 4px; border-top: 1px solid var(--linha); vertical-align: top; }
+  .t-est td.n, .t-est th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .t-est td b { font-weight: 600; }
+  .t-est .sit { display: block; font-size: 12px; margin-top: 2px; color: var(--suave); }
+  .t-est tr.acaba .sit { color: #A3261E; font-weight: 600; }
+  .t-est tr.fila .sit { color: #8A5A00; font-weight: 600; }
+  .t-est tr.zero td { color: #A1A1A8; }
+  .t-est input { width: 52px; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; font: inherit; text-align: right; }
+  .est-bts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
   .fila-cx h3, .fora h3 { margin: 0 0 10px; font-size: 15px; }
   .fila-cx .menor { display: block; color: var(--suave); font-size: 12.5px; margin: 10px 0 0; }
   #fila { display: grid; gap: 6px; max-height: 62vh; overflow-y: auto; }
@@ -669,11 +681,18 @@
         </form>
       </details>
       <div class="atend">
-        <aside class="cartao fila-cx">
-          <h3>Fila pela ordem final</h3>
-          <div id="fila"></div>
-          <p class="menor" id="fila-nota"></p>
-        </aside>
+        <div class="col-esq">
+          <aside class="cartao fila-cx">
+            <h3>Fila pela ordem final</h3>
+            <div id="fila"></div>
+            <p class="menor" id="fila-nota"></p>
+          </aside>
+          <aside class="cartao fila-cx" id="estoque-cx">
+            <h3>Unidades por tamanho</h3>
+            <div id="estoque"></div>
+            <p class="menor" id="estoque-nota"></p>
+          </aside>
+        </div>
         <div class="quadro-cx">
           <div class="barra">
             <div class="filtros" id="dias-atend"></div>
@@ -3362,6 +3381,64 @@
     return cfg.dias.indexOf(f.diaAtend) >= 0 && cfg.horarios.indexOf(f.horaAtend) >= 0 && +f.mesaAtend >= 1 && +f.mesaAtend <= cfg.mesas;
   }
 
+  /* ---------------- Unidades por tamanho: quando cada tamanho acaba, pela ordem das mesas ---------------- */
+  var TAM_ANTIGO = { '125': '124', '131': '134', '267': '269' };
+  function tamDe(f) { var t = String(f.tamanho || '').trim(); return TAM_ANTIGO[t] || t; }
+  function fimDoHorario(hora, duracao) {
+    var m = minDe(hora); if (m === null) return hora;
+    m += (+duracao || 0); return dois(Math.floor(m / 60) % 24) + ':' + dois(m % 60);
+  }
+  function desenharEstoque() {
+    var cfg = S.atendimento || {};
+    var est = cfg.estoque || {};
+    var lista = (S.listas && S.listas['TAMANHO APTO']) || [];
+    var tams = Object.keys(est).concat(lista.filter(function (t) { return !(t in est); }))
+      .sort(function (a, b) { return (parseFloat(a) || 0) - (parseFloat(b) || 0); });
+    var editar = !!S.estEditar && S.usuario.admin;
+    var marc = S.fichas.filter(function (f) { return f.diaAtend; }).sort(function (a, b) {
+      var ka = chaveDia(a.diaAtend) + a.horaAtend + dois(+a.mesaAtend || 0), kb = chaveDia(b.diaAtend) + b.horaAtend + dois(+b.mesaAtend || 0);
+      return ka < kb ? -1 : (ka > kb ? 1 : 0);
+    });
+    var fila = filaAtend();
+    var semTam = marc.filter(function (f) { return !tamDe(f); }).length + fila.filter(function (f) { return !tamDe(f); }).length;
+    var linhas = tams.map(function (t) {
+      var e = est[t] || { total: 0, vendidas: 0 };
+      var disp = Math.max(0, e.total - e.vendidas);
+      var meus = marc.filter(function (f) { return tamDe(f) === t; });
+      var naFila = fila.filter(function (f) { return tamDe(f) === t; });
+      var cls = '', sit;
+      if (editar) {
+        return '<tr><td><b>' + esc(t) + ' m²</b></td><td class="n"><input type="text" inputmode="numeric" maxlength="4" data-est-total="' + esc(t) + '" value="' + (e.total || '') + '"></td>' +
+          '<td class="n"><input type="text" inputmode="numeric" maxlength="4" data-est-vend="' + esc(t) + '" value="' + (e.vendidas || '') + '"></td></tr>';
+      }
+      if (!e.total) { cls = 'zero'; sit = 'Quantidade não informada'; }
+      else if (!disp) { cls = 'zero'; sit = 'Nenhuma disponível'; }
+      else if (meus.length >= disp) {
+        var u = meus[disp - 1];
+        cls = 'acaba'; sit = 'Acaba ' + u.diaAtend.slice(0, 5) + ' por volta de ' + fimDoHorario(u.horaAtend, cfg.duracao) +
+          (meus.length > disp ? ' · +' + (meus.length - disp) + ' marcado' + (meus.length - disp > 1 ? 's' : '') + ' sem unidade' : '');
+      } else if (meus.length + naFila.length >= disp) {
+        var v = naFila[disp - meus.length - 1];
+        cls = 'fila'; sit = 'Acaba na fila, com o ' + v.ordemFinal + 'º (ainda sem mesa)';
+      } else {
+        var sobra = disp - meus.length - naFila.length;
+        sit = 'Sobra' + (sobra > 1 ? 'm ' : ' ') + sobra + ' com a fila toda';
+      }
+      return '<tr class="' + cls + '"><td><b>' + esc(t) + ' m²</b><span class="sit">' + esc(sit) + '</span></td>' +
+        '<td class="n">' + disp + (e.vendidas ? '<span class="sit">' + e.vendidas + ' vend.</span>' : '') + '</td>' +
+        '<td class="n">' + meus.length + '</td><td class="n">' + naFila.length + '</td></tr>';
+    }).join('');
+    var cab = editar ? '<tr><th>Tamanho</th><th class="n">Total</th><th class="n">Vendidas</th></tr>'
+      : '<tr><th>Tamanho</th><th class="n">Disp.</th><th class="n">Mesa</th><th class="n">Fila</th></tr>';
+    $('#estoque').innerHTML = tams.length ? '<table class="t-est"><thead>' + cab + '</thead><tbody>' + linhas + '</tbody></table>' +
+      (S.usuario.admin ? '<div class="est-bts">' + (editar
+        ? '<button type="button" class="bt pri mini" data-est="salvar">Gravar</button><button type="button" class="bt mini" data-est="cancelar">Cancelar</button>'
+        : '<button type="button" class="bt mini" data-est="editar">Editar quantidades</button>') + '</div>' : '')
+      : '<p class="menor">Nenhum tamanho cadastrado.</p>';
+    $('#estoque-nota').textContent = editar ? 'Total de unidades de cada tamanho e quantas já foram vendidas antes do atendimento.'
+      : 'Estimativa pela ordem das mesas: cada cliente marcado fica com 1 unidade do tamanho que escolheu. "Mesa" são os já marcados; "Fila" são os que ainda esperam mesa.' +
+        (semTam ? ' ' + semTam + (semTam > 1 ? ' clientes sem tamanho escolhido ficam' : ' cliente sem tamanho escolhido fica') + ' fora da conta.' : '');
+  }
   function desenharAtendimentos() {
     var cfg = S.atendimento || { dias: [], horarios: [], mesas: 0 };
     var pronto = cfg.dias.length && cfg.horarios.length && cfg.mesas;
@@ -3382,6 +3459,7 @@
         '<small>' + esc([ehAtend(f) ? 'ATENDIMENTO' : '', f.codigoOrdem, unidadeCurta(f), f.corretor, f.diaPix ? 'PIX ' + f.diaPix.slice(0, 5) + ' ' + f.horaPix : ''].filter(Boolean).join(' · ')) + '</small></span></button>';
     }).join('') : '<p class="vazio-fila">Ninguém na fila. Entra na fila toda ficha ou atendimento que tem ordem final e ainda não tem mesa.</p>';
     $('#fila-nota').textContent = semOrdem ? semOrdem + (semOrdem === 1 ? ' ficha ainda sem ordem final (fica fora da fila).' : ' fichas ainda sem ordem final (ficam fora da fila).') : '';
+    desenharEstoque();
 
     if (!pronto) {
       $('#dias-atend').innerHTML = '';
@@ -3478,6 +3556,20 @@
   }
   function ligarAtendimentos() {
     $('#v-atend').addEventListener('click', acaoAtendimento);
+    $('#estoque').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-est]');
+      if (!b) return;
+      if (b.dataset.est === 'editar') { S.estEditar = true; return desenharEstoque(); }
+      if (b.dataset.est === 'cancelar') { S.estEditar = false; return desenharEstoque(); }
+      var lista = Array.prototype.map.call(document.querySelectorAll('[data-est-total]'), function (i) {
+        var t = i.dataset.estTotal, v = document.querySelector('[data-est-vend="' + t + '"]');
+        return { tamanho: t, total: i.value.trim() || '0', vendidas: (v && v.value.trim()) || '0' };
+      });
+      b.disabled = true;
+      srv('salvarEstoqueUnidades', lista).then(function (r) {
+        S.atendimento = r.atendimento; S.estEditar = false; toast(r.mensagem); desenharAtendimentos();
+      }).catch(function (e) { toast(e.message, true); b.disabled = false; });
+    });
     $('#fila').addEventListener('click', function (ev) {
       var b = ev.target.closest('.pessoa'); if (!b) return;
       S.filaSel = b.dataset.id; desenharAtendimentos();
