@@ -786,7 +786,8 @@
         </div></div>
       <div class="barra"><span class="rot-filtro">Clientes considerados</span>
         <div class="filtros" id="fin-escopo" role="group" aria-label="Clientes considerados">
-          <button type="button" data-escopo="todos" aria-pressed="true">Todos</button>
+          <button type="button" data-escopo="mesas" aria-pressed="true">Nas mesas</button>
+          <button type="button" data-escopo="todos" aria-pressed="false">Todos</button>
           <button type="button" data-escopo="fichas" aria-pressed="false">Só fichas</button>
           <button type="button" data-escopo="atend" aria-pressed="false">Só em atendimento</button>
         </div></div>
@@ -854,7 +855,7 @@
   'use strict';
 
   var S = { usuario: null, campos: [], listas: {}, fichas: [], atendimento: null, q: '', status: 'TODAS', ordem: 'recentes', editId: null, aberta: null,
-    ctr: null, ctrDia: '', ctrFiltro: 'todos', ctrQ: '', ctrDesvio: 0, indCtrDia: '', fInd: {}, fAtd: {}, fProc: {}, periodo: { de: '', ate: '' }, verTodas: {}, modoInd: 'processo', fin: null, finEscopo: 'todos', finVisao: 'clientes', diaAtend: '', filaSel: null, cfgDias: [], corretores: {}, reuEdit: null, aba: 'nova',
+    ctr: null, ctrDia: '', ctrFiltro: 'todos', ctrQ: '', ctrDesvio: 0, indCtrDia: '', fInd: {}, fAtd: {}, fProc: {}, periodo: { de: '', ate: '' }, verTodas: {}, modoInd: 'processo', fin: null, finEscopo: 'mesas', finVisao: 'clientes', diaAtend: '', filaSel: null, cfgDias: [], corretores: {}, reuEdit: null, aba: 'nova',
     modo: 'FICHA', converter: false, qCli: '', ordemCli: 'recentes', fCli: { imobiliaria: '', corretor: '', gerente: '' } };
   var LARGOS = { nome: 1, nomeC: 1, endereco: 1, enderecoC: 1, email: 1, emailC: 1, corretor: 1, corretor2: 1, imobiliaria: 1, imobiliaria2: 1, pixCorretor: 1, pixCorretor2: 1 };
   var TOTAIS = { pagamento: 1, gerente: 1 };
@@ -2243,16 +2244,18 @@
   }
   function calcularFluxo() {
     var fin = S.fin, esc0 = S.finEscopo;
-    var base = S.fichas.filter(function (f) { return esc0 === 'todos' ? true : (esc0 === 'atend' ? ehAtend(f) : !ehAtend(f)); });
+    /* "Nas mesas": so quem ja tem dia, horario e mesa de atendimento (fichas e atendimentos). */
+    var base = S.fichas.filter(function (f) { return esc0 === 'mesas' ? !!f.diaAtend : (esc0 === 'todos' ? true : (esc0 === 'atend' ? ehAtend(f) : !ehAtend(f))); });
     var meses = [], fora = [], porCond = {}, porTip = {}, vgv = 0, tabela = 0, descontos = 0, comissao = 0, dentro = 0, semCond = 0;
     base.forEach(function (f) {
       var motivo = '';
       var cond = f.pagamento || fin.condPadrao;
       var c = fin.condicoes[cond];
-      var preco = numFin(fin.precos[f.tamanho]);
+      var tam = tamDe(f);
+      var preco = numFin(fin.precos[tam]);
       if (!f.tamanho) motivo = 'Sem tamanho do apto';
       else if (!cond) motivo = 'Sem condição de pagamento';
-      else if (!(preco > 0)) motivo = 'Tipologia ' + f.tamanho + ' sem preço nas premissas';
+      else if (!(preco > 0)) motivo = 'Tipologia ' + tam + ' sem preço nas premissas';
       else if (!c || descCond(c).vazia) motivo = 'Condição ' + cond + ' sem regra nas premissas';
       if (motivo) { fora.push({ f: f, motivo: motivo }); return; }
       dentro++;
@@ -2264,7 +2267,7 @@
         while (meses.length <= it.mes) meses.push({ e: 0, p: 0, s: 0 });
         meses[it.mes][it.tipo] += it.v; liq += it.v;
       });
-      [[porCond, cond], [porTip, f.tamanho]].forEach(function (x) {
+      [[porCond, cond], [porTip, tam]].forEach(function (x) {
         var g = x[0][x[1]] = x[0][x[1]] || { n: 0, vgv: 0, liq: 0 };
         g.n++; g.vgv += fl.valor; g.liq += liq;
       });
