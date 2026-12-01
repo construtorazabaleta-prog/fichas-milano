@@ -760,7 +760,7 @@
       <div id="vontades-cx" hidden><h2 class="sec-ind">O que querem os clientes em atendimento</h2>
         <p class="sub" id="vontades-sub"></p><div class="tripla" id="vontades"></div></div>
       <div class="dupla" id="topo-proc">
-        <div class="cartao graf"><h3>Funil do lançamento</h3><p>Do primeiro atendimento à mesa. Cada etapa conta quem passou pelas anteriores, nos clientes do filtro.</p><div id="g-funil"></div></div>
+        <div class="cartao graf"><h3>Funil do lançamento</h3><p>Do primeiro atendimento à mesa, nos clientes do filtro. Ficha e PIX contam em sequência; ordem final e mesa contam todos que têm, com ficha ou ainda em atendimento.</p><div id="g-funil"></div></div>
         <div class="cartao graf"><h3>Clientes por gerente ou sócio</h3><p>Quem atendeu cada cliente. Clique em um nome para filtrar.</p><div id="g-gerentes"></div></div>
       </div>
       <h2 class="sec-ind" id="titulo-detalhe" hidden></h2>
@@ -2625,7 +2625,7 @@
       ['Em atendimento', emAtend.length],
       ['Fichas de interesse', reais.length],
       ['Com PIX', reais.filter(function (f) { return f.diaPix; }).length],
-      ['Com mesa marcada', reais.filter(function (f) { return f.diaAtend; }).length]
+      ['Com mesa marcada', todos.filter(function (f) { return f.diaAtend; }).length]
     ]);
     $('#funil').innerHTML = kpi([
       ['Atendimentos que viraram ficha', viraram.length],
@@ -3006,8 +3006,9 @@
   function graficoFunil(base) {
     var reais = base.filter(function (f) { return !ehAtend(f); });
     var comPix = reais.filter(function (f) { return f.diaPix; });
-    var comOrdem = comPix.filter(function (f) { return f.ordemFinal; });
-    var comMesa = comOrdem.filter(function (f) { return f.diaAtend; });
+    /* Ordem final e mesa valem para fichas e atendimentos: contam todos os clientes do filtro. */
+    var comOrdem = base.filter(function (f) { return f.ordemFinal; });
+    var comMesa = base.filter(function (f) { return f.diaAtend; });
     var etapas = [['Clientes registrados', base.length], ['Com ficha de interesse', reais.length], ['Com PIX', comPix.length],
       ['Com ordem final', comOrdem.length], ['Com mesa marcada', comMesa.length]];
     var topo = etapas[0][1];
