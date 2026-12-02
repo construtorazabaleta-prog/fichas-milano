@@ -444,6 +444,11 @@
   .nome-m b { display: block; font-weight: 600; overflow-wrap: break-word; word-break: normal;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .unid-m { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--marca-escura, #400909); line-height: 1.3; }
+  .marcado.completa { background: var(--apr-f); box-shadow: inset 4px 0 0 var(--apr-t); }
+  .marcado.dados { background: #E6F0FA; box-shadow: inset 4px 0 0 #1F5E8E; }
+  .marcado.incompleta { background: var(--dev-f); box-shadow: inset 4px 0 0 var(--dev-t); }
+  .marcado.atd { box-shadow: inset 4px 0 0 #9A9AA2; }
+  .marcado .atd-m { display: block; margin-top: 3px; font-size: 11px; font-weight: 700; letter-spacing: .03em; color: #6B6B73; }
   .marcado small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
   .acoes-m { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 4px; margin-top: 6px; }
   .acoes-m .bt.mini { min-width: 0; padding: 4px 4px; font-size: 12px; min-height: 0; white-space: nowrap; }
@@ -1764,6 +1769,7 @@
     return l;
   }
   /* Situacao da ficha: 'incompleta' (vermelho), 'dados' (dados completos, falta o cliente confirmar: azul) ou 'completa' (confirmada: verde). */
+  var SIT_MESA = { completa: 'Ficha confirmada pelo cliente', dados: 'Dados completos, falta o cliente confirmar', incompleta: 'Ficha com itens faltando', atd: 'Atendimento sem ficha' };
   function situacaoFicha(f) {
     if (faltasFicha(f).length) return 'incompleta';
     return f.clienteConfirmou === 'SIM' ? 'completa' : 'dados';
@@ -3460,6 +3466,7 @@
 
     $('#cfg-atend').hidden = !S.usuario.admin;
     $('#sub-atend').textContent = marcados + (marcados === 1 ? ' atendimento marcado, ' : ' atendimentos marcados, ') + fila.length + ' na fila' + (atdFila ? ' (' + (fila.length - atdFila) + ' com ficha e ' + atdFila + ' em atendimento)' : '') + '.' +
+      ' Nas mesas, as cores seguem as fichas: verde confirmada pelo cliente, azul dados completos aguardando confirmação, vermelho com itens faltando e cinza atendimento sem ficha.' +
       (pode ? ' Escolha alguém na fila (o primeiro já vem marcado) e clique em uma mesa livre.' : '');
     $('#fila').innerHTML = fila.length ? fila.map(function (f) {
       return '<button type="button" class="pessoa" data-id="' + esc(f.id) + '" aria-pressed="' + (f.id === S.filaSel) + '">' +
@@ -3500,9 +3507,11 @@
       html += '<tr><th scope="row">' + esc(hora) + '</th>' + mesas.map(function (n) {
         var o = S.fichas.filter(function (f) { return f.diaAtend === dia && f.horaAtend === hora && f.mesaAtend === String(n); })[0];
         if (o) {
-          return '<td><div class="marcado"><button type="button" class="nome-m" data-atend="ver" data-id="' + esc(o.id) + '">' +
+          var sitM = ehAtend(o) ? 'atd' : situacaoFicha(o);
+          return '<td><div class="marcado ' + sitM + '" title="' + SIT_MESA[sitM] + '"><button type="button" class="nome-m" data-atend="ver" data-id="' + esc(o.id) + '">' +
             (o.ordemFinal ? '<span class="ordem">' + esc(o.ordemFinal) + 'º</span>' : '') + '<b title="' + esc(o.nome) + '">' + esc(o.nome) + '</b></button>' +
             (unidadeCurta(o) ? '<span class="unid-m" title="' + esc([o.tamanho, o.andar, o.garagem].filter(Boolean).join(' · ')) + '">' + esc(unidadeCurta(o)) + '</span>' : '') +
+            (sitM === 'atd' ? '<span class="atd-m">SEM FICHA</span>' : '') +
             '<small>' + esc(o.corretor || o.id) + '</small>' +
             (pode ? '<div class="acoes-m"><button type="button" class="bt mini" data-atend="passar" data-id="' + esc(o.id) + '" title="Passa para o próximo horário e chama o próximo da fila">Não pode</button>' +
               '<button type="button" class="bt mini" data-atend="tirar" data-id="' + esc(o.id) + '" title="Volta para a fila">Tirar</button></div>' : '') + '</div></td>';
